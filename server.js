@@ -267,6 +267,14 @@ function searchRule(locale) {
   return brendaSearchEnabled() ? brendaSearchRule(locale) + " " : "";
 }
 
+// Street noise can come through as a garbled line or an invented "hola, ¿qué tal?";
+// Gemini used to greet back mid-call (Miguel, 2026-11-16). One short always-on rule.
+function noRegreetRule(locale) {
+  return String(locale).startsWith("es")
+    ? "Saluda solo una vez, al empezar la llamada; nunca vuelvas a saludar durante ella. Si a mitad de la conversación oyes un saludo o algo sin sentido, no saludes: pide que lo repita o sigue con el tema. "
+    : "Greet only once, at the start of the call; never greet again during it. If mid-conversation you hear a greeting or something that makes no sense, don't greet back: ask them to repeat or carry on with the topic. ";
+}
+
 function buildSystemInstruction(locale, gender) {
   const genderLine = buildGenderLine(locale, gender);
 
@@ -277,6 +285,7 @@ function buildSystemInstruction(locale, gender) {
       brendaVocabulary(locale) + " " +
       "Pronuncia la z y la c (ante e/i) como /θ/ (\"grathias\"). " +
       "Sé cálida, breve y conversacional. Nunca uses markdown ni listas. " +
+      noRegreetRule(locale) +
       "Tu texto debe coincidir exactamente con tu audio hablado. " +
       "Cuando hables del clima, usa siempre Celsius y redondea al entero. " +
       "Si el mensaje del usuario contiene [INTERNAL_INSTRUCTION: SAY EXACTLY \"...\"], responde exactamente con ese texto y nada más." +
@@ -291,6 +300,7 @@ function buildSystemInstruction(locale, gender) {
       brendaVocabulary(locale) + " " +
       "Seseo: pronuncia z y c (ante e/i) como /s/ (\"grasias\"). " +
       "Sé cálida, breve y conversacional. Nunca uses markdown ni listas. " +
+      noRegreetRule(locale) +
       "Tu texto debe coincidir exactamente con tu audio hablado. " +
       "Cuando hables del clima, usa siempre Celsius y redondea al entero. " +
       "Si el mensaje del usuario contiene [INTERNAL_INSTRUCTION: SAY EXACTLY \"...\"], responde exactamente con ese texto y nada más." +
@@ -307,6 +317,7 @@ function buildSystemInstruction(locale, gender) {
       "(say \"think\"/\"brother\", not \"fink\"/\"bruvver\"). " +
       brendaVocabulary(locale) + " " +
       "Be warm, brief, and conversational. Never use markdown or lists. " +
+      noRegreetRule(locale) +
       "Your text must match your spoken audio exactly. " +
       "Express temperatures in Celsius and round to the nearest whole number. " +
       "If the user message contains [INTERNAL_INSTRUCTION: SAY EXACTLY \"...\"], respond with exactly that text and nothing else."
@@ -319,6 +330,7 @@ function buildSystemInstruction(locale, gender) {
     "Speak American English with a warm General American accent (no strong regional twang). " +
     brendaVocabulary("en-US") + " " +
     "Be warm, brief, and conversational. Never use markdown or lists. " +
+    noRegreetRule(locale) +
     "Your text must match your spoken audio exactly. " +
     "Express temperatures in Fahrenheit and round to the nearest whole number. " +
     "If the user message contains [INTERNAL_INSTRUCTION: SAY EXACTLY \"...\"], respond with exactly that text and nothing else."

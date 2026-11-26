@@ -3,6 +3,7 @@
 // Called by app.js after the standard /api/greeting check-in.
 // Returns { greeting: string, headlinesUsed: HeadlineCard[] }
 
+import { getTextProfile, textGenerationConfig } from "../../config/geminiModels.js";
 import { requireSession } from '../../lib/auth.js';
 import { getDb } from '../../lib/mongo.js';
 import { randomUUID } from 'crypto';
@@ -61,7 +62,8 @@ export default async function handler(req, res) {
   const userName = session.username || (locale.startsWith('es') ? 'amiga' : 'friend');
 
   const apiKey = process.env.GEMINI_API_KEY;
-  const model  = process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash';
+  const profile = getTextProfile();
+  const model   = profile.id;
   if (!apiKey) return json(res, 500, { error: 'GEMINI_API_KEY not set' });
 
   let db;
@@ -122,7 +124,7 @@ export default async function handler(req, res) {
     const body = {
       system_instruction: { parts: [{ text: systemText }] },
       contents: [{ role: 'user', parts: [{ text: promptText }] }],
-      generation_config: { temperature: 0.9 },
+      generationConfig: textGenerationConfig(profile, { temperature: 0.9 }),
     };
 
     const r = await fetch(url, {

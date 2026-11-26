@@ -1,6 +1,7 @@
 // api/rds/topic-starter.js
 // POST /api/rds/topic-starter — generate a progressive RDS conversation starter
 
+import { getTextProfile, textGenerationConfig } from "../../config/geminiModels.js";
 import { getDb } from "../../lib/mongo.js";
 import { requireSession } from "../../lib/auth.js";
 import { getTopicStarterContext, recordTopicAngle } from "../../lib/rdsService.js";
@@ -20,7 +21,8 @@ export default async function handler(req, res) {
   if (session.isAnonymous) return json(res, 403, { error: "RDS requires a logged-in account." });
 
   const GEMINI_API_KEY    = process.env.GEMINI_API_KEY;
-  const GEMINI_CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash";
+  const textProfile       = getTextProfile();
+  const GEMINI_CHAT_MODEL = textProfile.id;
   if (!GEMINI_API_KEY) return json(res, 500, { error: "GEMINI_API_KEY not set" });
 
   let body = req.body;
@@ -81,7 +83,7 @@ export default async function handler(req, res) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 1, maxOutputTokens: 512, thinkingConfig: { thinkingBudget: 0 } },
+          generationConfig: textGenerationConfig(textProfile, { temperature: 1, maxOutputTokens: 512, thinking: "off" }),
         }),
       }
     );

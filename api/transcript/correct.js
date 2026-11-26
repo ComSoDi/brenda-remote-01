@@ -1,3 +1,4 @@
+import { getTextProfile, textGenerationConfig } from "../../config/geminiModels.js";
 import { getSession } from "../../lib/auth.js";
 import { getDb } from "../../lib/mongo.js";
 import { recordCleanupUsage } from "../../lib/usage.js";
@@ -21,7 +22,8 @@ export default async function handler(req, res) {
   const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
   if (!GEMINI_API_KEY) return res.end(JSON.stringify({ corrected: text }));
 
-  const model = process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash";
+  const profile = getTextProfile();
+  const model = profile.id;
 
   const prompt = `You are correcting a voice-to-text transcription in ${language || "Spanish"}.
 
@@ -47,7 +49,7 @@ ${text}`;
       headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
-        generationConfig: { temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
+        generationConfig: textGenerationConfig(profile, { temperature: 0, thinking: "off" }),
         contents: [{ role: "user", parts: [{ text: prompt }] }],
       }),
     });

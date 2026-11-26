@@ -1,6 +1,7 @@
 // api/brenda/search.js
 // POST /api/brenda/search — Brenda answers a current-events query with google_search grounding.
 
+import { getTextProfile, textGenerationConfig } from "../../config/geminiModels.js";
 import { requireSession } from '../../lib/auth.js';
 import { getDb } from '../../lib/mongo.js';
 import { recordFeatureUsage } from '../../lib/featureUsage.js';
@@ -46,7 +47,8 @@ export default async function handler(req, res) {
   if (!query) return json(res, 400, { error: 'query is required' });
 
   const apiKey = process.env.GEMINI_API_KEY;
-  const model  = process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash';
+  const profile = getTextProfile();
+  const model   = profile.id;
   if (!apiKey) return json(res, 500, { error: 'GEMINI_API_KEY not set' });
 
   const url  = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -54,7 +56,7 @@ export default async function handler(req, res) {
     system_instruction: { parts: [{ text: SYSTEM[locale] ?? SYSTEM['es-ES'] }] },
     contents:           [{ role: 'user', parts: [{ text: query }] }],
     tools:              [{ google_search: {} }],
-    generation_config:  { temperature: 0.7 },
+    generationConfig:   textGenerationConfig(profile, { temperature: 0.7 }),
   };
 
   try {

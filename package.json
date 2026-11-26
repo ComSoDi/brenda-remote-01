@@ -7,6 +7,8 @@
     "dev": "nodemon --env-file=.env server.js",
     "start": "node --env-file=.env server.js",
     "vercel-dev": "vercel dev --listen 3000",
+    "test": "node --test",
+    "smoke:models": "node --env-file=.env scripts/smoke-models.js",
     "test:gemini-key": "node --env-file=.env scripts/test-gemini-key.js",
     "test:gemini-live": "node --env-file=.env scripts/test-gemini-live.js",
     "migrate:cleanup": "node --env-file=.env scripts/cleanup-migrate.js",

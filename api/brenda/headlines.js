@@ -4,6 +4,7 @@
 //
 // getHeadlines() is also exported for use by api/brenda/greet.js.
 
+import { getTextProfile, textGenerationConfig } from "../../config/geminiModels.js";
 import { requireSession } from '../../lib/auth.js';
 import { getDb } from '../../lib/mongo.js';
 import { OUTLETS, COUNTRIES, getOutletsForUser } from '../../config/outlets.js';
@@ -116,7 +117,8 @@ function json(res, status, body) {
 // News usage (tokens + Google Search fee) — see lib/featureUsage.js.
 export async function getHeadlines(userId, db, categories = null, locale = null, usage = null) {
   const apiKey = process.env.GEMINI_API_KEY;
-  const model  = process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash';
+  const profile = getTextProfile();
+  const model   = profile.id;
   if (!apiKey) throw new Error('GEMINI_API_KEY not set');
 
   // Resolve the news country (see resolveNewsCountry) — national outlets only
@@ -160,7 +162,7 @@ export async function getHeadlines(userId, db, categories = null, locale = null,
     // answering — 38 s to 282 s per request (measured 2026-10-03), billed too.
     // Off: ~17 s with the same quality; today's date (in the prompt) keeps it
     // anchored to current news without the reasoning step.
-    generation_config: { temperature: 0.2, thinking_config: { thinking_budget: 0 } },
+    generationConfig: textGenerationConfig(profile, { temperature: 0.2, thinking: "off" }),
   };
 
   const r = await fetch(url, {

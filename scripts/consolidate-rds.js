@@ -15,13 +15,14 @@ import fs from "fs";
 import path from "path";
 import { getDb } from "../lib/mongo.js";
 import { consolidateRdsProfile, factTokens } from "../lib/rdsConsolidate.js";
+import { getTextProfile } from "../config/geminiModels.js";
 
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
 const all = args.includes("--all");
 const nicks = args.filter((a) => !a.startsWith("--"));
 const apiKey = process.env.GEMINI_API_KEY;
-const model = process.env.RDS_CONSOLIDATE_MODEL || process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash";
+const model = getTextProfile(process.env.RDS_CONSOLIDATE_MODEL || process.env.GEMINI_CHAT_MODEL).id;
 
 if (!apiKey) { console.error("GEMINI_API_KEY not set — run with: npm run rds:consolidate -- <Nick…>"); process.exit(1); }
 if (!all && !nicks.length) { console.error("Usage: npm run rds:consolidate -- [--apply] <Nick…> | --all"); process.exit(1); }

@@ -71,6 +71,7 @@ import { buildNowContext } from "./lib/promptContext.js";
 import { brendaBio, brendaSelfRule, brendaVocabulary, brendaSearchRule, brendaSearchEnabled } from "./lib/brendaPersona.js";
 import { recallMemory, RECALL_MEMORY_TOOL } from "./lib/canonMemory.js";
 import { CHALLENGE_TOOL, runChallengeAction } from "./lib/brendaSkills.js";
+import { getLiveProfile, getTextProfile, liveFunctionDeclarations } from "./config/geminiModels.js";
 
 // Spoken hang-up (TALK only — accessibility: blind users can't find the
 // button). Brenda calls it; the proxy waits for her goodbye turn to finish,
@@ -224,7 +225,12 @@ app.get("*", (_req, res) => {
   res.type("html").send(INDEX_HTML);
 });
 
-const server = app.listen(PORT, () => console.log(`🚀 Brenda 01 listening on port ${PORT}`));
+const server = app.listen(PORT, () => {
+  console.log(`🚀 Brenda 01 listening on port ${PORT}`);
+  // Which models serve this instance (config/geminiModels.js). Every voice
+  // latency / usage event also carries its model, for New Relic dashboards.
+  console.log(`🤖 Gemini models — Live: ${getLiveProfile().id}, text: ${getTextProfile().id}`);
+});
 
 // Daily RDS consolidation (lib/rdsConsolidate.js) — checks every 10 min, runs
 // once per UTC day after CONSOLIDATION_UTC (lib/rdsConsolidate.js, default 05:30,
@@ -237,7 +243,7 @@ if (RDS_CONSOLIDATION_ON && process.env.GEMINI_API_KEY) {
   const tick = async () => {
     try {
       const db = await getDb();
-      if (db) await maybeRunDailyConsolidation(db, process.env.GEMINI_API_KEY, process.env.RDS_CONSOLIDATE_MODEL || process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash");
+      if (db) await maybeRunDailyConsolidation(db, process.env.GEMINI_API_KEY, getTextProfile(process.env.RDS_CONSOLIDATE_MODEL || process.env.GEMINI_CHAT_MODEL).id);
     } catch (e) {
       console.error("[rds-consolidation] tick failed:", e?.message || e);
     }
@@ -575,9 +581,12 @@ wss.on("connection", (ws) => {
   const planId = ws.planId !== undefined ? ws.planId : PLAN_ANONYMOUS;
   const planDisplayName = ws.planDisplayName !== undefined ? ws.planDisplayName : "Anonymous";
 
-  const MODEL = process.env.GEMINI_LIVE_MODEL || "gemini-2.5-flash-native-audio-preview-12-2025";
-  const modelPath = MODEL.startsWith("models/") ? MODEL : `models/${MODEL}`;
-  const IS_GEMINI_31 = MODEL.startsWith("gemini-3") || MODEL.includes("3.1-flash-live");
+  // Model + its own settings (thinking, tool behavior, 3.x protocol) come from
+  // one profile — GEMINI_LIVE_MODEL switches all of them together.
+  const LIVE = getLiveProfile();
+  const MODEL = LIVE.id;
+  const modelPath = LIVE.modelPath;
+  const IS_GEMINI_31 = LIVE.gemini3;
   console.log(`[voice-proxy] session=${voiceSessionId} userId=${userId ?? "null"} model=${MODEL}`);
 
   const locale = ws.userLocale || "es-ES";
@@ -661,9 +670,9 @@ wss.on("connection", (ws) => {
       speech_config: {
         voice_config: { prebuilt_voice_config: { voice_name: VOICE } },
       },
-      // "minimal" is Gemini 3.x's own documented default for lowest latency
-      // (thinkingLevel replaced thinkingBudget) — matches R9's intent.
-      ...(IS_GEMINI_31 ? { thinking_config: { thinking_level: "minimal" } } : {}),
+      // 3.1 Live: thinking "minimal" (lowest latency, R9). 3.8 Live has no
+      // thinking setting at all, so its profile sends none.
+      ...(LIVE.thinkingConfig ? { thinking_config: LIVE.thinkingConfig } : {}),
     };
 
     const setupMessage = {
@@ -689,14 +698,17 @@ wss.on("connection", (ws) => {
         tools: [
           // Off with BRENDA_GOOGLE_SEARCH=off (slow + billed per search).
           ...(brendaSearchEnabled() ? [{ google_search: {} }] : []),
-          { function_declarations: [
+          // 3.8 Live: every declaration gets behavior BLOCKING (its default is
+          // NON_BLOCKING) so Brenda still waits for a tool's answer — see
+          // liveFunctionDeclarations in config/geminiModels.js.
+          { function_declarations: liveFunctionDeclarations(LIVE, [
             RECALL_MEMORY_TOOL,
             CHALLENGE_TOOL,
             END_CALL_TOOL,
             // On-demand facts about the user — only in "core" mode (in "full"
             // mode every fact is already in the prompt). See RDS_PROMPT_MODE.
             ...(RDS_PROMPT_MODE === "core" ? [RECALL_USER_FACTS_TOOL] : []),
-          ] },
+          ]) },
         ],
         ...(compressionTargetTokens
           ? {
@@ -987,7 +999,7 @@ wss.on("connection", (ws) => {
           }
 
           if (userMsg && aiReply && ws.isAuthenticated && userId && ws.rdsProfile && !ws.challengeState) {
-            const extractModel = process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash";
+            const extractModel = getTextProfile().id;
             extractRdsItems(GEMINI_API_KEY, extractModel, userMsg, aiReply, ws.rdsUsername || "", { db: getDb(), userId })
               .then(async ({ extractions }) => {
                 if (!extractions?.length) return;

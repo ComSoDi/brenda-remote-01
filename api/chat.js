@@ -21,6 +21,7 @@ import { CHALLENGE_TOOL, runChallengeAction, getSkillInstructions } from "../lib
 import { WEB_SEARCH_TOOL, groundedSearch } from "../lib/webSearch.js";
 import { weatherNudge, mentionsWeather, markWeatherNudge } from "../lib/weatherNudge.js";
 import { tiempoMeansWeather } from "../public/weatherWords.js";
+import { getTextProfile, textGenerationConfig } from "../config/geminiModels.js";
 import {
   getRdsProfile, buildRdsSystemAddendum, detectRdsIntent, buildMemoryNarrative,
   extractRdsItems, addRdsItem, removeRdsItem, parseForgetTag,
@@ -187,22 +188,14 @@ function toGeminiContents(messages) {
 // Thinking: gemini-2.5-flash "thinks" before answering unless told not to —
 // 4-6 s per call on a trivial question vs 0.5-0.7 s off (measured 2026-10-04),
 // and one TEXT reply can chain up to 3 calls. Render env, read per request:
-//   CHAT_THINKING_BUDGET       everyday replies — 0 = off (default),
-//                              -1 = Gemini decides, N = at most N thinking tokens
-//   CHAT_THINKING_BUDGET_GAME  while a game runs (defaults to the above)
-function chatThinkingBudget({ game = false } = {}) {
-  const read = (v) => (v === undefined || String(v).trim() === "" ? null : Number(v));
-  const base = read(process.env.CHAT_THINKING_BUDGET);
-  const budget = game ? (read(process.env.CHAT_THINKING_BUDGET_GAME) ?? base) : base;
-  return Number.isFinite(budget) ? budget : 0;
-}
-
+// CHAT_THINKING_BUDGET(_GAME) on 2.5, CHAT_THINKING_LEVEL(_GAME) on 3.x —
+// see config/geminiModels.js (textGenerationConfig, thinking: "chat").
 async function geminiGenerate(apiKey, model, { systemPrompt, contents, tools, temperature = 0.7 }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
   // Game mode is the only caller passing CHALLENGE_MODE_TOOLS.
   const game = tools === CHALLENGE_MODE_TOOLS;
   const body = {
-    generationConfig: { temperature, thinkingConfig: { thinkingBudget: chatThinkingBudget({ game }) } },
+    generationConfig: textGenerationConfig(getTextProfile(model), { temperature, thinking: "chat", game }),
     contents,
   };
   if (systemPrompt) body.systemInstruction = { parts: [{ text: systemPrompt }] };
@@ -225,10 +218,12 @@ function extractGemini(data) {
   const content = data?.candidates?.[0]?.content;
   if (!content) return { text: null, functionCall: null, contentObj: null };
   const parts   = content.parts || [];
-  const textPart = parts.find((p) => typeof p.text === "string");
+  // Gemini 3 can split one answer over several text parts (and may add
+  // thought parts) — join the answer text, skip thoughts.
+  const textParts = parts.filter((p) => typeof p.text === "string" && !p.thought);
   const fnPart   = parts.find((p) => p.functionCall);
   return {
-    text:         textPart?.text  ?? null,
+    text:         textParts.length ? textParts.map((p) => p.text).join("") : null,
     functionCall: fnPart?.functionCall ?? null,
     contentObj:   content,
   };
@@ -758,7 +753,7 @@ export default async function handler(req, res) {
     if (!session) return;
 
     const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-    const GEMINI_CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash";
+    const GEMINI_CHAT_MODEL = getTextProfile().id;
     if (!GEMINI_API_KEY) return json(res, 500, { error: "GEMINI_API_KEY not set" });
 
     // Configurable so the effect of the cap itself (prompt size vs. latency)
